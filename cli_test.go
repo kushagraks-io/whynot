@@ -259,3 +259,81 @@ func TestWrongOptionPointsToHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainMissingRecording(t *testing.T) {
+	t.Parallel()
+	long := "false # " + strings.Repeat("a", 100)
+	unsafe := "false # \x1b[31m\n# second line"
+	for _, c := range []struct {
+		name       string
+		recordings [][]string
+		want       []string
+		notWant    []string
+	}{
+		{
+			name: "empty",
+			want: []string{"whynot: no recordings yet. Start with: whynot record -- ./your-command\n"},
+		},
+		{
+			name:       "only failures",
+			recordings: [][]string{{"--", "false"}, {"--", "false"}},
+			want:       []string{`"false" failed 2 times, but there is no recording where it passed`, "Run this where it works: whynot record -- false"},
+		},
+		{
+			name:       "only passes",
+			recordings: [][]string{{"--", "true"}, {"--", "true"}},
+			want:       []string{`"true" passed 2 times, but there is no recording where it failed`, "Run this where it fails: whynot record -- true"},
+		},
+		{
+			name:       "different commands",
+			recordings: [][]string{{"--", "false", "old-fail"}, {"--", "true", "old-pass"}, {"--", "false", "new-fail"}, {"--", "true", "new-pass"}},
+			want:       []string{"need one passing and one failing recording of the same command", `latest pass: "true new-pass"`, `latest fail: "false new-fail"`},
+			notWant:    []string{"old-pass", "old-fail", "whynot record"},
+		},
+		{
+			name:       "count matching failures only",
+			recordings: [][]string{{"--", "false"}, {"--", "false", "different"}},
+			want:       []string{`"false different" failed 1 time,`},
+		},
+		{
+			name:       "script",
+			recordings: [][]string{{"-c", "echo hi; false"}},
+			want:       []string{`"echo hi; false" failed 1 time`, "whynot record -c 'echo hi; false'"},
+		},
+		{
+			name:       "shortened command",
+			recordings: [][]string{{"-c", long}},
+			want:       []string{long[:80] + "...", "Record the same command where it works", "whynot list"},
+			notWant:    []string{"whynot record", long},
+		},
+		{
+			name:       "cleaned command",
+			recordings: [][]string{{"-c", unsafe}},
+			want:       []string{"false # ", "second line", "Record the same command where it works", "whynot list"},
+			notWant:    []string{"\x1b", "whynot record"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newBox(t)
+			for _, args := range c.recordings {
+				if out, code := b.whynot(side{}, append([]string{"record"}, args...)...); !strings.Contains(out, "recorded in") || (code != 0 && code != 1) {
+					t.Fatalf("record %q: exit %d\n%s", args, code, out)
+				}
+			}
+			out, code := b.whynot(side{}, "explain")
+			if code != 2 {
+				t.Errorf("exit %d, want 2\n%s", code, out)
+			}
+			for _, want := range c.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q in %q", want, out)
+				}
+			}
+			for _, notWant := range c.notWant {
+				if strings.Contains(out, notWant) {
+					t.Errorf("unexpected %q in %q", notWant, out)
+				}
+			}
+		})
+	}
+}

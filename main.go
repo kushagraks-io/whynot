@@ -331,7 +331,61 @@ func pickPair(all []Snapshot) (good, bad Snapshot, err error) {
 			}
 		}
 	}
+	// loadAll sorts newest first. An environment-only recording cannot be
+	// either half of a pair, even if it has a passing exit code.
+	var latestPass, latestFail *Snapshot
+	for i := range all {
+		s := &all[i]
+		if !s.Context.hasCommand() {
+			continue
+		}
+		if s.ExitCode == 0 && latestPass == nil {
+			latestPass = s
+		} else if s.ExitCode != 0 && latestFail == nil {
+			latestFail = s
+		}
+	}
+	switch {
+	case latestPass != nil && latestFail != nil:
+		return good, bad, fmt.Errorf("need one passing and one failing recording of the same command. Latest recordings do not match; latest pass: %q; latest fail: %q. See: whynot list",
+			recordingCommand(latestPass.Context), recordingCommand(latestFail.Context))
+	case latestFail != nil:
+		return good, bad, missingRecording(all, *latestFail, "failed", "passed", "works")
+	case latestPass != nil:
+		return good, bad, missingRecording(all, *latestPass, "passed", "failed", "fails")
+	}
 	return good, bad, fmt.Errorf("need one passing and one failing recording of the same command. See: whynot list")
+}
+
+func recordingCommand(c Context) string {
+	return clean(hideSecrets(c.command(), c.Env), 80)
+}
+
+func missingRecording(all []Snapshot, latest Snapshot, outcome, missing, where string) error {
+	count := 0
+	for _, s := range all {
+		if (s.ExitCode == 0) == (latest.ExitCode == 0) && sameCommand(s.Context, latest.Context) {
+			count++
+		}
+	}
+	word := "times"
+	if count == 1 {
+		word = "time"
+	}
+	c := latest.Context
+	command := recordingCommand(c)
+	hint := "Record the same command where it " + where + ". See: whynot list"
+	// Don't suggest copying a command if it has been cleaned, shortened or
+	// had secrets hidden. It would no longer be the command we recorded.
+	if command == c.command() {
+		line := "whynot record -- " + command
+		if c.Script != "" {
+			line = "whynot record -c " + shellQuote(c.Script)
+		}
+		hint = "Run this where it " + where + ": " + line
+	}
+	return fmt.Errorf("%q %s %d %s, but there is no recording where it %s. %s",
+		command, outcome, count, word, missing, hint)
 }
 
 func cmdExplain(args []string) int {

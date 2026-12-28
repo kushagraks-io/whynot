@@ -5,6 +5,10 @@ a minor version may change how commands behave.
 
 ## Unreleased
 
+### Changed
+- `whynot explain` says which recording is missing or shows the latest pass and
+  fail if the commands differ.
+
 ### Fixed
 - `whynot` names the missing program when `timeout` or `nohup` reports that it
   could not run the command.

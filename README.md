@@ -91,6 +91,8 @@ whynot explain
 
 In a crontab, use the full path to whynot, because cron has a very short PATH.
 `record` passes through your command's output and exit code.
+If `explain` cannot find a matching pass and fail, it tells you which recording
+is missing, or shows the latest pass and fail if they are different commands.
 
 **Just show me what is different.** This runs nothing:
 
