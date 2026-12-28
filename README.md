@@ -81,6 +81,9 @@ Fix:
        PATH=/usr/bin:/bin:/home/sam/.nvm/versions/node/v24.1.0/bin
 ```
 
+For fish, startup-file clues also scan `~/.config/fish/conf.d/*.fish` before
+`config.fish`. [Fish reads these files in non-interactive shells too](https://fishshell.com/docs/current/#configuration), so a terminal is not required. If two files set the same variable, whynot does not name a source.
+
 **It works in one place and fails in another.** Record it in both, then ask:
 
 ```

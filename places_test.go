@@ -257,6 +257,60 @@ func TestWhereVariablesComeFrom(t *testing.T) {
 	}
 }
 
+func TestFishStartupSources(t *testing.T) {
+	const config = ".config/fish/config.fish"
+	const first = ".config/fish/conf.d/10-tools.fish"
+	const second = ".config/fish/conf.d/20-other.fish"
+	for _, c := range []struct {
+		name   string
+		files  map[string]string
+		factor Factor
+		want   string
+	}{
+		{"config", map[string]string{config: "set -gx REGION eu\n"}, Factor{Kind: "env", Name: "REGION", Good: ptr("eu")}, "~/" + config + " line 1"},
+		{"conf.d", map[string]string{first: "\nset -gx REGION eu\n"}, Factor{Kind: "env", Name: "REGION", Good: ptr("eu")}, "~/" + first + " line 2"},
+		{"PATH", map[string]string{first: "fish_add_path ~/tools\n"}, Factor{Kind: "env", Name: "PATH", Good: ptr("/usr/bin"), Add: []string{"HOME/tools"}}, "~/" + first + " line 1"},
+		{"two conf.d files", map[string]string{first: "set -gx REGION eu\n", second: "set -gx REGION eu\n"}, Factor{Kind: "env", Name: "REGION", Good: ptr("eu")}, ""},
+		{"conf.d and config", map[string]string{first: "set -gx REGION eu\n", config: "set -gx REGION eu\n"}, Factor{Kind: "env", Name: "REGION", Good: ptr("eu")}, ""},
+		{"ignore other extensions", map[string]string{".config/fish/conf.d/tools.txt": "set -gx REGION eu\n"}, Factor{Kind: "env", Name: "REGION", Good: ptr("eu")}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newBox(t)
+			for name, body := range c.files {
+				b.write(name, body)
+			}
+			for i, folder := range c.factor.Add {
+				c.factor.Add[i] = strings.ReplaceAll(folder, "HOME", b.dir)
+			}
+			good := Context{Env: map[string]string{"HOME": b.dir, "SHELL": "/usr/bin/fish"}}
+			if got := whereSet(c.factor, good); got != c.want {
+				t.Errorf("whereSet = %q, want %q", got, c.want)
+			}
+			for _, place := range []string{"cron", "ssh"} {
+				got := notes([]Factor{c.factor}, Result{}, good, place, true)
+				if c.want == "" {
+					if len(got) != 0 {
+						t.Errorf("unexpected Why for %s: %q", place, got)
+					}
+					continue
+				}
+				want := c.factor.Name + " comes from " + c.want + ". Fish reads that file at startup, even without a terminal."
+				if len(got) != 1 || got[0] != want {
+					t.Errorf("notes for %s = %q, want %q", place, got, want)
+				}
+			}
+		})
+	}
+	b := newBox(t)
+	b.write(second, "set -gx REGION eu\n")
+	b.write(first, "set -gx REGION eu\n")
+	b.write(config, "set -gx REGION eu\n")
+	b.write(".config/fish/conf.d/not-fish.txt", "ignored\n")
+	if got := strings.Join(startupFiles("fish", b.dir), "|"); got != first+"|"+second+"|"+config {
+		t.Errorf("startup order = %q", got)
+	}
+}
+
 func TestFolderOfOneVersion(t *testing.T) {
 	for dir, want := range map[string]string{
 		"/home/user1/.volta/bin":                           "",

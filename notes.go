@@ -155,7 +155,7 @@ func manager(dir string) string {
 	return ""
 }
 
-// startupFiles lists the files that a terminal with this shell reads, in order.
+// startupFiles lists the user startup files for this shell, in order.
 // bash and sh read only the first one of a few that they find.
 func startupFiles(shell, home string) []string {
 	switch filepath.Base(shell) {
@@ -169,7 +169,15 @@ func startupFiles(shell, home string) []string {
 	case "zsh":
 		return []string{".zshenv", ".zprofile", ".zshrc", ".zlogin"}
 	case "fish":
-		return []string{".config/fish/config.fish"}
+		const dir = ".config/fish/conf.d"
+		var files []string
+		entries, _ := os.ReadDir(filepath.Join(home, dir)) // ReadDir sorts by name.
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".fish") {
+				files = append(files, filepath.Join(dir, entry.Name()))
+			}
+		}
+		return append(files, ".config/fish/config.fish")
 	case "sh", "dash", "ash", "ksh":
 		return []string{".profile"}
 	}
@@ -316,7 +324,9 @@ func notes(causes []Factor, failure Result, good Context, place string, local bo
 		if local {
 			if at := whereSet(f, good); at != "" {
 				why := "Only a terminal loads that file."
-				if place == "ssh" {
+				if filepath.Base(good.Env["SHELL"]) == "fish" {
+					why = "Fish reads that file at startup, even without a terminal."
+				} else if place == "ssh" {
 					why = "A command over ssh does not get that far."
 				} else if strings.Contains(at, ".zshenv") {
 					why = "Only zsh loads that file."

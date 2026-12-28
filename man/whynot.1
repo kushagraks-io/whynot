@@ -47,6 +47,13 @@
 .Nm
 .Cm version
 .Sh DESCRIPTION
+Fish startup-file clues look in
+.Pa ~/.config/fish/conf.d/*.fish
+before
+.Pa ~/.config/fish/config.fish .
+Fish reads those files at startup even in non-interactive shells.
+When multiple files set the same variable, no source is named.
+.Pp
 .Nm
 runs a command with different mixes of the differences between two places,
 until it finds the smallest set that makes it pass.
