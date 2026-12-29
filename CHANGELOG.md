@@ -17,7 +17,7 @@ a minor version may change how commands behave.
 
 ### Fixed
 - Find fish startup clues in `conf.d` and avoid claiming that fish config files
-  require a terminal.
+  require a terminal. (@kushagraks-io)
 - `whynot` names the missing program when `timeout` or `nohup` reports that it
   could not run the command.
 - `whynot` names the missing program when `make` or `xargs` reports that it
