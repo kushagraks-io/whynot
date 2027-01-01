@@ -98,6 +98,16 @@ func TestPlaces(t *testing.T) {
 			side{tty: true},
 			[]string{"ci", "--yes", "--", "./job.sh"}, 1,
 			[]string{"there is no terminal where it fails"}},
+		{"cron: Python ASCII locale error",
+			map[string]string{"job.sh": "#!/bin/sh\necho \"UnicodeEncodeError: 'ascii' codec can't encode character '\\u2713' in position 0: ordinal not in range(128)\" >&2\nexit 1\n"},
+			side{},
+			[]string{"cron", "--yes", "--", "./job.sh"}, 3,
+			[]string{"A clue, not proven:", "LANG=C.UTF-8", "LANG=en_US.UTF-8"}},
+		{"cron: setlocale warning",
+			map[string]string{"job.sh": "#!/bin/sh\necho 'bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)' >&2\nexit 1\n"},
+			side{},
+			[]string{"cron", "--yes", "--", "./job.sh"}, 3,
+			[]string{"A clue, not proven:", "LC_ALL=C.UTF-8", "unset LC_ALL", "LC_ALL=en_US.UTF-8"}},
 		{"nothing wrong", nil, side{}, []string{"ci", "--yes", "--", "true"}, 0, []string{"It works there too"}},
 	}
 	for _, c := range cases {
@@ -134,6 +144,7 @@ func TestPlaces(t *testing.T) {
 
 // Checked without running anything, because CI machines often have Node already.
 func TestSuggestsSetupAction(t *testing.T) {
+	needsUnix(t, "whynot ci")
 	f := Factor{Kind: "env", Name: "PATH", Good: ptr("/x/bin"), Add: []string{"/x/bin"}}
 	if got := fix(f, "clean-ci", Context{}, "node"); !strings.Contains(got, "actions/setup-node") {
 		t.Error(got)
@@ -158,6 +169,7 @@ func TestTimeZoneWithoutTZ(t *testing.T) {
 }
 
 func TestEnvAndDiff(t *testing.T) {
+	needsUnix(t, "a PATH with colons")
 	t.Parallel()
 	b := newBox(t)
 	b.write("sub/x", "")
@@ -258,6 +270,7 @@ func TestWhereVariablesComeFrom(t *testing.T) {
 }
 
 func TestFishStartupSources(t *testing.T) {
+	needsUnix(t, "paths with forward slashes")
 	const config = ".config/fish/config.fish"
 	const first = ".config/fish/conf.d/10-tools.fish"
 	const second = ".config/fish/conf.d/20-other.fish"
